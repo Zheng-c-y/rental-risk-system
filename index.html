@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-Hant">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+        <title>租屋風險評估專家系統</title>
+        <meta name="c:search" content="規則式專家系統展示：輸入租屋條件，評估詐騙、契約與居住安全風險及適合度，並列出推論過程與完整規則庫。使用模糊歸屬度、確定因數與前向鏈結。">
+        <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet">
+        <style>
+            :root{color-scheme:light;--bg:#eef1ee;--card:#fff;--ink:#1d2b28;--mute:#5d6d69;--line:#c5cfcb;--seal:#b3261e;--ok:#1f6f50;--warn:#8a5a00;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+            @media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#141b19;--card:#1d2624;--ink:#e4ece9;--mute:#9babA6;--line:#384642;--seal:#ff7a6e;--ok:#6fd1a6;--warn:#e9b44c}}
+            :root[data-theme=dark]{color-scheme:dark;--bg:#141b19;--card:#1d2624;--ink:#e4ece9;--mute:#9baba6;--line:#384642;--seal:#ff7a6e;--ok:#6fd1a6;--warn:#e9b44c}
+            html{scroll-padding-top:env(safe-area-inset-top,0px)}
+            body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 system-ui,"Noto Sans TC",sans-serif}
+            main{max-width:46rem;margin:auto;padding:1.25rem}
+            h1,h2,.stamp{font-family:"Noto Serif TC",serif}
+            h1{font-size:1.7rem;margin:.5rem 0}h2{font-size:1.15rem}
+            button{font:inherit;padding:.5rem 1.1rem;border:1px solid var(--ink);background:none;color:var(--ink);border-radius:4px;cursor:pointer}
+            button[aria-pressed=true],#go{background:var(--ink);color:var(--bg)}
+            section{background:var(--card);border:1px solid var(--line);padding:1rem;margin-top:1rem}
+            .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.75rem}
+            input[type=number]{display:block;width:100%;box-sizing:border-box;font:inherit;padding:.35rem;background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+            label.c{display:block}
+            .stamp{display:inline-block;color:var(--seal);border:4px double currentColor;padding:.4rem 1rem;font-size:1.8rem;transform:rotate(-4deg);margin:.5rem 0}
+            .bar{height:.5rem;background:var(--line)}.bar i{display:block;height:100%;background:var(--seal)}
+            .wrap{overflow-x:auto}table{border-collapse:collapse;width:100%;min-width:30rem;font-size:.9rem}td,th{border-bottom:1px solid var(--line);padding:.35rem;text-align:left}
+            small{color:var(--mute)}
+        </style>
+    </head>
+    <body>
+        <main>
+            <h1>租屋風險評估專家系統</h1>
+            <p>簽約前，先把你知道的條件填進來。系統會給出建議，並說明理由。</p>
+            <nav><button id="t1" aria-pressed="true">評估房源</button> <button id="t2" aria-pressed="false">查看規則庫</button></nav>
+            <div id="p1">
+                <section><h2>價格與通勤</h2><div class="g">
+                    <label>月租金（元）<input type="number" id="rent" value="5000" min="0"></label>
+                    <label>附近同類房型行情（元）<input type="number" id="market" value="6000" min="1"></label>
+                    <label>每月可支配金額（元）<input type="number" id="income" value="15000" min="1"></label>
+                    <label>單程通勤（分鐘）<input type="number" id="time" value="8" min="0"></label>
+                    <label>押金（幾個月租金）<input type="number" id="dep" value="2" min="0" step="0.5"></label>
+                </div></section>
+                <section><h2>遇到的狀況（有的才勾）</h2><div class="g" id="checks"></div></section>
+                <p><button id="go">開始評估</button></p>
+                <section id="out" aria-live="polite" hidden></section>
+            </div>
+            <div id="p2" hidden><section><h2>規則庫</h2><div class="wrap"><table id="rules"></table></div>
+            <p><small>決策規則：「不建議承租」達 0.6 以上時不建議；任一風險達 0.35 以上時先查證協商；否則比較適合與不適合的確定因數。<br>合併公式：CF = CF₁ + CF₂ × (1 − CF₁)。條件有多個時取最小值，再乘上規則 CF；強度 0.2 以下不觸發。<br></small></p></section></div>
+        </main>
+        <script>
+            const $=id=>document.getElementById(id);
+            const Q={pay:"看房或簽約前被要求先匯訂金",unseen:"還沒實際看過房",noid:"房東無法出示身分或產權證明",tax:"禁止申報租金支出、遷戶籍或申請租金補貼",elec:"每度電費高於電費單的當期每度平均電價",nopaper:"不簽書面契約",gas:"屋外型熱水器裝在室內或不通風處，或室內型沒接排氣管",nofire:"沒有偵煙器或滅火器",roof:"頂樓加蓋",wood:"木板隔間"};
+            for(const k in Q)$("checks").insertAdjacentHTML("beforeend",`<label class="c"><input type="checkbox" id="${k}" > ${Q[k]}</label>`);
+            const N={...Q,low:"租金偏低",high:"租金偏高",near:"通勤近",far:"通勤遠",easy:"負擔輕鬆",heavy:"負擔沉重",over:"押金超過 2 個月",fraud:"詐騙風險",law:"契約風險",safe:"安全風險",fit:"適合承租",unfit:"不適合承租",no:"不建議承租",talk:"需先協商"};
+            // [編號, 條件, 結論, CF]；依序執行，中間結論的規則排在最後
+            const R=[["R01",["pay","unseen"],"fraud",.85],["R02",["low"],"fraud",.4],["R03",["noid"],"fraud",.6],["R04",["low","pay"],"fraud",.5],
+            ["R05",["over"],"law",.9],["R06",["tax"],"law",.7],["R07",["elec"],"law",.6],["R08",["nopaper"],"law",.7],
+            ["R09",["gas"],"safe",.9],["R10",["nofire"],"safe",.6],["R11",["roof"],"safe",.5],["R12",["wood"],"safe",.4],
+            ["R13",["near","easy"],"fit",.9],["R14",["near"],"fit",.4],["R15",["easy"],"fit",.5],["R16",["far"],"unfit",.6],["R17",["heavy"],"unfit",.8],["R18",["high"],"unfit",.5],
+            ["R19",["fraud"],"no",1],["R20",["safe"],"no",.9],["R21",["law"],"talk",.9]];
+            $("rules").innerHTML="<tr><th>編號<th>IF<th>THEN<th>CF</tr>"+R.map(([i,c,t,f])=>`<tr><td>${i}<td>${c.map(x=>N[x]).join(" 且 ")}<td>${N[t]}<td>${f}</tr>`).join("");
+            const up=(x,a,b)=>Math.max(0,Math.min(1,(x-a)/(b-a)));
+            $("go").onclick=()=>{
+            const v={};for(const k of["rent","market","income","time","dep"]){v[k]=parseFloat($(k).value);if(!(v[k]>=0)){$("out").hidden=false;$("out").textContent="請把所有數字欄位填上 0 以上的數值。";return}}
+            if(!v.market||!v.income){$("out").hidden=false;$("out").textContent="行情與可支配金額必須大於 0。";return}
+            const r=v.rent/v.market,b=v.rent/v.income,F={low:1-up(r,.6,.85),high:up(r,1.05,1.35),near:1-up(v.time,10,30),far:up(v.time,25,50),easy:1-up(b,.25,.4),heavy:up(b,.3,.5),over:v.dep>2?1:0};
+            for(const k in Q)F[k]=$(k).checked?1:0;
+            const fz=["low","high","near","far","easy","heavy"].filter(k=>F[k]>0).map(k=>`${N[k]} ${F[k].toFixed(2)}`).join("、")||"無";
+            const log=[];
+            for(const[i,c,t,f]of R){const s=Math.min(...c.map(x=>F[x]||0));if(s<=.2)continue;const old=F[t]||0,add=s*f;F[t]=old+add*(1-old);log.push(`<tr><td>${i}<td>${c.map(x=>N[x]).join(" 且 ")}<td>${N[t]}<td>${s.toFixed(2)} × ${f} = ${add.toFixed(2)}<td>${F[t].toFixed(2)}</tr>`)}
+            const g=k=>F[k]||0;
+            const [verdict,tip]=g("no")>=.6?["不建議承租","先不要付任何款項，查證身分與屋況，或另找房源。"]:Math.max(g("fraud"),g("law"),g("safe"))>=.35?["先查證再決定","把下方偏高的風險逐項向房東確認，談妥寫進契約。"]:g("fit")>g("unfit")?["推薦承租","條件不錯，簽約前仍要核對契約內容。"]:["可再比較","沒有明顯風險，但價格或通勤不太理想。"];
+            $("out").hidden=false;
+            $("out").innerHTML=`<div class="stamp">${verdict}</div><p>${tip}</p>`+["fraud","law","safe","fit","unfit"].map(k=>`<div>${N[k]}　${g(k).toFixed(2)}<div class="bar"><i style="width:${g(k)*100}%"></i></div></div>`).join("")+`<h2>為什麼得到這個結論</h2><p>模糊化結果：${fz}</p><div class="wrap"><table><tr><th>規則<th>條件<th>結論<th>本次 CF<th>累積</tr>${log.join("")||"<tr><td colspan=5>沒有規則被觸發</tr>"}</table></div>`;
+            $("out").scrollIntoView()};
+            for(const n of[1,2])$("t"+n).onclick=()=>{for(const m of[1,2]){$("p"+m).hidden=m!=n;$("t"+m).setAttribute("aria-pressed",m==n)}};
+        </script>
+    </body>
+</html>

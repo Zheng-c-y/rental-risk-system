@@ -67,7 +67,7 @@
             for(const k in Q)F[k]=$(k).checked?1:0;
             const fz=["low","high","near","far","easy","heavy"].filter(k=>F[k]>0).map(k=>`${N[k]} ${F[k].toFixed(2)}`).join("、")||"無";
             const log=[];
-            for(const[i,c,t,f]of R){const s=Math.min(...c.map(x=>F[x]||0));if(s<=.2)continue;const old=F[t]||0,add=s*f;F[t]=old+add*(1-old);log.push(`<tr><td>${i}<td>${c.map(x=>N[x]).join(" 且 ")}<td>${N[t]}<td>${s.toFixed(2)} × ${f} = ${add.toFixed(2)}<td>${F[t].toFixed(2)}</tr>`)}
+            for(const[i,c,t,f]of R){const s=Math.round(Math.min(...c.map(x=>F[x]||0))*1e6)/1e6;if(s<=.2)continue;const old=F[t]||0,add=s*f;F[t]=old+add*(1-old);log.push(`<tr><td>${i}<td>${c.map(x=>N[x]).join(" 且 ")}<td>${N[t]}<td>${s.toFixed(2)} × ${f} = ${add.toFixed(2)}<td>${F[t].toFixed(2)}</tr>`)}
             const g=k=>F[k]||0;
             const [verdict,tip]=g("no")>=.6?["不建議承租","先不要付任何款項，查證身分與屋況，或另找房源。"]:Math.max(g("fraud"),g("law"),g("safe"))>=.35?["先查證再決定","把下方偏高的風險逐項向房東確認，談妥寫進契約。"]:g("fit")>g("unfit")?["推薦承租","條件不錯，簽約前仍要核對契約內容。"]:["可再比較","沒有明顯風險，但價格或通勤不太理想。"];
             $("out").hidden=false;
